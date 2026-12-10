@@ -44,11 +44,14 @@ public:
         m_pFile{nullptr}
     {}
 
-    explicit FileWrapper(const Char*     Path,
-                         EFileAccessMode Access = EFileAccessMode::Read) :
+    explicit FileWrapper(const FileSystemLocation& Location,
+                         EFileAccessMode           Access) :
+        FileWrapper{FileOpenAttribs{Location, Access}}
+    {}
+
+    explicit FileWrapper(const FileOpenAttribs& OpenAttribs) :
         m_pFile{nullptr}
     {
-        FileOpenAttribs OpenAttribs(Path, Access);
         Open(OpenAttribs);
     }
 
@@ -90,9 +93,9 @@ public:
 
     explicit operator bool() const { return m_pFile != nullptr; }
 
-    static bool ReadWholeFile(const char* FilePath, std::vector<Uint8>& Data, bool Silent = false);
-    static bool ReadWholeFile(const char* FilePath, IDataBlob** ppData, bool Silent = false);
-    static bool WriteFile(const char* FilePath, const void* Data, size_t Size, bool Silent = false);
+    static bool ReadWholeFile(const FileSystemLocation& Location, std::vector<Uint8>& Data, bool Silent = false);
+    static bool ReadWholeFile(const FileSystemLocation& Location, IDataBlob** ppData, bool Silent = false);
+    static bool WriteFile(const FileSystemLocation& Location, const void* Data, size_t Size, bool Silent = false);
 
 private:
     FileWrapper(const FileWrapper&);

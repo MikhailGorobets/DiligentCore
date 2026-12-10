@@ -25,24 +25,15 @@
  *  of the possibility of such damages.
  */
 
-#include <stdio.h>
-#include <unistd.h>
-#include <cstdio>
-#include <sys/stat.h>
-#include <sys/types.h>
-
-#include <CoreFoundation/CoreFoundation.h>
-#include "CFObjectWrapper.hpp"
-
-#if PLATFORM_MACOS
-#import <Cocoa/Cocoa.h>
-#endif
-
 #include "AppleFileSystem.hpp"
+
+#include <cstdlib>
+#include <stdexcept>
+#include <CoreFoundation/CoreFoundation.h>
+
+#include "CFObjectWrapper.hpp"
 #include "Errors.hpp"
 #include "DebugUtilities.hpp"
-
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 namespace Diligent
 {
@@ -68,109 +59,47 @@ std::string AppleFileSystem::FindResource(const std::string& FilePath)
     Diligent::CFStringWrapper cf_resource_path = CFStringCreateWithCString(NULL, dir.c_str(), kCFStringEncodingUTF8);
     Diligent::CFStringWrapper cf_filename      = CFStringCreateWithCString(NULL, name.c_str(), kCFStringEncodingUTF8);
     Diligent::CFStringWrapper cf_file_type     = CFStringCreateWithCString(NULL, type.c_str(), kCFStringEncodingUTF8);
+    if (mainBundle == nullptr || cf_resource_path == nullptr || cf_filename == nullptr || cf_file_type == nullptr)
+        return {};
+
     Diligent::CFURLWrapper    cf_url_resource  = CFBundleCopyResourceURL(mainBundle, cf_filename, cf_file_type, cf_resource_path);
     std::string               resource_path;
     if (cf_url_resource != NULL)
     {
         Diligent::CFStringWrapper cf_url_string = CFURLCopyFileSystemPath(cf_url_resource, kCFURLPOSIXPathStyle);
-        const char*               url_string    = CFStringGetCStringPtr(cf_url_string, kCFStringEncodingUTF8);
-        resource_path                           = url_string;
+        if (cf_url_string == nullptr)
+            return {};
+
+        const CFIndex Capacity = CFStringGetMaximumSizeForEncoding(CFStringGetLength(cf_url_string), kCFStringEncodingUTF8) + 1;
+        if (Capacity <= 0)
+            return {};
+        resource_path.resize(static_cast<size_t>(Capacity));
+        if (!CFStringGetCString(cf_url_string, resource_path.data(), Capacity, kCFStringEncodingUTF8))
+            return {};
+        resource_path.resize(std::char_traits<char>::length(resource_path.c_str()));
     }
     return resource_path;
 }
 
-#if FILE_DIALOG_SUPPORTED
-std::string AppleFileSystem::FileDialog(const FileDialogAttribs& DialogAttribs)
-{
-    __block std::string Path;
-    
-    auto FileDialogBlock = ^{
-        @autoreleasepool
-        {
-            NSSavePanel* Panel = nil;
-
-            if (DialogAttribs.Type == FILE_DIALOG_TYPE_OPEN)
-            {
-                NSOpenPanel* OpenPanel = [NSOpenPanel openPanel];
-                OpenPanel.canChooseFiles       = YES;
-                OpenPanel.canChooseDirectories = NO;
-                Panel = OpenPanel;
-            }
-
-            if (DialogAttribs.Type == FILE_DIALOG_TYPE_SAVE)
-            {
-                NSSavePanel* SavePanel = [NSSavePanel savePanel];
-                SavePanel.canCreateDirectories = YES;
-                Panel = SavePanel;
-            }
-
-            if (DialogAttribs.Title)
-            {
-                NSString* Title = [NSString stringWithUTF8String:DialogAttribs.Title];
-                [Panel setTitle:Title];
-            }
-
-            if (DialogAttribs.Filter)
-            {
-                NSString*                  Filter     = [NSString stringWithUTF8String:DialogAttribs.Filter];
-                NSMutableArray<NSString*>* Extensions = [NSMutableArray array];
-                NSArray<NSString*>*        Components = [Filter componentsSeparatedByString:@"\0"];
-                for (NSString* Component in Components)
-                {
-                    if ([Component hasPrefix:@"*."])
-                    {
-                        NSString *Extension = [Component substringFromIndex:2]; // Remove "*."
-                        if ([Extension length] > 0)
-                            [Extensions addObject:Extension];
-                    }
-                }
-
-                [Panel setAllowedFileTypes:Extensions];
-            }
-
-            NSModalResponse Response = [Panel runModal];
-
-            if (Response == NSModalResponseOK)
-            {
-                NSURL*    SelectedFileURL = [Panel URL];
-                NSString* FilePath        = [SelectedFileURL path];
-                Path = std::string([FilePath UTF8String]);
-            }
-            else
-            {
-                Path = std::string{};
-            }
-        }
-    };
-
-    if ([NSThread isMainThread])
-    {
-        FileDialogBlock();
-    } 
-    else 
-    {
-        dispatch_sync(dispatch_get_main_queue(), FileDialogBlock);
-    }
-
-    return Path;
-}
-#endif
 
 AppleFile* AppleFileSystem::OpenFile(const FileOpenAttribs& OpenAttribs)
 {
-    // Try to find the file in the bundle first
-    std::string path(OpenAttribs.strFilePath);
-    CorrectSlashes(path);
-    auto resource_path = FindResource(path);
+    if (!OpenAttribs.Location)
+        return nullptr;
+
+    const Char* Path = OpenAttribs.Location.GetPath();
+    // Absolute locations refer directly to the filesystem, never to bundle resources.
+    if (IsPathAbsolute(Path))
+        return LinuxFileSystem::OpenFile(OpenAttribs);
+
+    const auto resource_path = FindResource(Path);
 
     AppleFile* pFile = nullptr;
     if (!resource_path.empty())
     {
         try
         {
-            FileOpenAttribs BundleResourceOpenAttribs = OpenAttribs;
-            BundleResourceOpenAttribs.strFilePath     = resource_path.c_str();
-            pFile                                     = new AppleFile{BundleResourceOpenAttribs};
+            pFile = new AppleFile{FileOpenAttribs{FileSystemLocation::FromNativePath(resource_path), OpenAttribs.AccessMode}};
         }
         catch (const std::runtime_error& err)
         {
@@ -190,18 +119,15 @@ AppleFile* AppleFileSystem::OpenFile(const FileOpenAttribs& OpenAttribs)
     return pFile;
 }
 
-bool AppleFileSystem::FileExists(const Char* strFilePath)
+
+bool AppleFileSystem::FileExists(const FileSystemLocation& Location)
 {
-    if (LinuxFileSystem::FileExists(strFilePath))
+    if (LinuxFileSystem::FileExists(Location))
         return true;
 
-    // Try to find the file in bundle resources
-    std::string path{strFilePath};
-    CorrectSlashes(path);
-    const auto resource_path = FindResource(path);
-
-    return !resource_path.empty();
+    return Location.HasPath() && !IsPathAbsolute(Location.GetPath()) && !FindResource(Location.GetPath()).empty();
 }
+
 
 #if PLATFORM_IOS || PLATFORM_TVOS || PLATFORM_VISIONOS
 std::string AppleFileSystem::GetLocalAppDataDirectory(const char* /*AppName*/, bool /*Create*/)

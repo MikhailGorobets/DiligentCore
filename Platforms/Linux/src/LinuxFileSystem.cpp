@@ -48,6 +48,9 @@ namespace Diligent
 #if PLATFORM_LINUX || PLATFORM_APPLE || PLATFORM_WEB
 LinuxFile* LinuxFileSystem::OpenFile(const FileOpenAttribs& OpenAttribs)
 {
+    if (!OpenAttribs.Location || OpenAttribs.Location.GetPath() == nullptr)
+        return nullptr;
+
     LinuxFile* pFile = nullptr;
     try
     {
@@ -60,44 +63,45 @@ LinuxFile* LinuxFileSystem::OpenFile(const FileOpenAttribs& OpenAttribs)
 }
 #endif
 
-bool LinuxFileSystem::FileExists(const Char* strFilePath)
+static bool GetPathStatus(const FileSystemLocation& Location, struct stat& Status)
 {
-    std::string path{strFilePath};
-    CorrectSlashes(path);
-
-    struct stat StatBuff;
-    if (stat(path.c_str(), &StatBuff) != 0)
-        return false;
-
-    return !S_ISDIR(StatBuff.st_mode);
+    return Location.HasPath() && stat(Location.GetPath(), &Status) == 0;
 }
 
-bool LinuxFileSystem::PathExists(const Char* strPath)
+bool LinuxFileSystem::FileExists(const FileSystemLocation& Location)
 {
-    std::string path{strPath};
-    CorrectSlashes(path);
-
-    struct stat StatBuff;
-    return (stat(path.c_str(), &StatBuff) == 0);
+    struct stat Status;
+    return GetPathStatus(Location, Status) && !S_ISDIR(Status.st_mode);
 }
 
-bool LinuxFileSystem::CreateDirectory(const Char* strPath)
+bool LinuxFileSystem::PathExists(const FileSystemLocation& Location)
 {
-    if (strPath == nullptr || strPath[0] == '\0')
+    struct stat Status;
+    return GetPathStatus(Location, Status);
+}
+
+bool LinuxFileSystem::IsDirectory(const FileSystemLocation& Location)
+{
+    struct stat Status;
+    return GetPathStatus(Location, Status) && S_ISDIR(Status.st_mode);
+}
+
+bool LinuxFileSystem::CreateDirectory(const FileSystemLocation& Location)
+{
+    if (!Location.HasPath())
     {
-        UNEXPECTED("Path must not be null or empty");
+        UNSUPPORTED("Operation requires a filesystem path");
         return false;
     }
-
-    std::string path = strPath;
-    CorrectSlashes(path);
+    const std::string_view path{Location.GetPath()};
 
     size_t position = 0;
     while (position != std::string::npos)
     {
-        position     = path.find(SlashSymbol, position + 1);
-        auto subPath = path.substr(0, position);
-        if (!PathExists(subPath.c_str()))
+        position = path.find(SlashSymbol, position + 1);
+        String      subPath{path.substr(0, position)};
+        struct stat Status;
+        if (stat(subPath.c_str(), &Status) != 0)
         {
             if (mkdir(subPath.c_str(), S_IRWXU | S_IRWXG | S_IRWXO) != 0)
             {
@@ -114,10 +118,14 @@ bool LinuxFileSystem::CreateDirectory(const Char* strPath)
 // The maximum number of file descriptors that shall be used by nftw() while traversing the file tree.
 static constexpr int MaxOpenNTFWDescriptors = 32;
 
-void LinuxFileSystem::ClearDirectory(const Char* strPath, bool Recursive)
+void LinuxFileSystem::ClearDirectory(const FileSystemLocation& Location, bool Recursive)
 {
-    std::string path{strPath};
-    LinuxFileSystem::CorrectSlashes(path);
+    if (!Location.HasPath())
+    {
+        UNSUPPORTED("Operation requires a filesystem path");
+        return;
+    }
+    const auto* Path = Location.GetPath();
 
     auto Callaback = Recursive ?
         [](const char* Path, const struct stat* pStat, int Type, FTW* pFTWB) {
@@ -133,38 +141,35 @@ void LinuxFileSystem::ClearDirectory(const Char* strPath, bool Recursive)
                 return 0;
         };
 
-    nftw(path.c_str(), Callaback, MaxOpenNTFWDescriptors, FTW_DEPTH | FTW_MOUNT | FTW_PHYS);
+    nftw(Path, Callaback, MaxOpenNTFWDescriptors, FTW_DEPTH | FTW_MOUNT | FTW_PHYS);
 }
 
-void LinuxFileSystem::DeleteFile(const Char* strPath)
+void LinuxFileSystem::DeleteFile(const FileSystemLocation& Location)
 {
-    remove(strPath);
+    if (!Location.HasPath())
+    {
+        UNSUPPORTED("Operation requires a filesystem path");
+        return;
+    }
+    remove(Location.GetPath());
 }
 
-bool LinuxFileSystem::DeleteDirectory(const Char* strPath)
+bool LinuxFileSystem::DeleteDirectory(const FileSystemLocation& Location)
 {
-    std::string path{strPath};
-    LinuxFileSystem::CorrectSlashes(path);
+    if (!Location.HasPath())
+    {
+        UNSUPPORTED("Operation requires a filesystem path");
+        return false;
+    }
+    const auto* Path = Location.GetPath();
 
     auto Callaback =
         [](const char* Path, const struct stat* pStat, int Type, FTW* pFTWB) {
             return remove(Path);
         };
 
-    const auto res = nftw(path.c_str(), Callaback, MaxOpenNTFWDescriptors, FTW_DEPTH | FTW_MOUNT | FTW_PHYS);
+    const auto res = nftw(Path, Callaback, MaxOpenNTFWDescriptors, FTW_DEPTH | FTW_MOUNT | FTW_PHYS);
     return res == 0;
-}
-
-bool LinuxFileSystem::IsDirectory(const Char* strPath)
-{
-    std::string path{strPath};
-    CorrectSlashes(path);
-
-    struct stat StatBuff;
-    if (stat(path.c_str(), &StatBuff) != 0)
-        return false;
-
-    return S_ISDIR(StatBuff.st_mode);
 }
 
 LinuxFileSystem::SearchFilesResult LinuxFileSystem::Search(const Char* SearchPattern)
@@ -195,10 +200,15 @@ LinuxFileSystem::SearchFilesResult LinuxFileSystem::Search(const Char* SearchPat
     return SearchRes;
 }
 
-LinuxFileSystem::SearchFilesResult LinuxFileSystem::SearchRecursive(const Char* Dir, const Char* SearchPattern)
+LinuxFileSystem::SearchFilesResult LinuxFileSystem::SearchRecursive(const FileSystemLocation& Directory, const Char* SearchPattern)
 {
 #if PLATFORM_LINUX || PLATFORM_APPLE
-    return Diligent::SearchRecursive<LinuxFileSystem>(Dir, SearchPattern);
+    if (!Directory.HasPath())
+    {
+        UNSUPPORTED("Operation requires a filesystem path");
+        return {};
+    }
+    return Diligent::SearchRecursive<LinuxFileSystem>(Directory.GetPath(), SearchPattern);
 #else
     UNSUPPORTED("Not implemented");
     return {};
@@ -258,8 +268,12 @@ std::string LinuxFileSystem::GetLocalAppDataDirectory(const char* AppName, bool 
     {
         AppDataDir += SlashSymbol;
         AppDataDir += AppName;
-        if (Create && !PathExists(AppDataDir.c_str()))
-            CreateDirectory(AppDataDir.c_str());
+        if (Create)
+        {
+            const auto Location = FileSystemLocation::FromNativePath(AppDataDir);
+            if (!PathExists(Location))
+                CreateDirectory(Location);
+        }
     }
     return AppDataDir;
 }

@@ -78,9 +78,9 @@ struct AndroidFileSystemHelper
         m_OutputFilesDir   = OutputFilesDir != nullptr ? OutputFilesDir : "";
     }
 
-    bool OpenFile(const FileOpenAttribs& OpenAttribs, std::fstream& FS, AAsset*& AssetFile)
+    bool OpenFile(const FileSystemLocation& Location, EFileAccessMode AccessMode, std::fstream& FS, AAsset*& AssetFile)
     {
-        const char* fileName = OpenAttribs.strFilePath;
+        const char* fileName = Location.GetPath();
         if (fileName == nullptr || fileName[0] == '\0')
         {
             return false;
@@ -96,7 +96,7 @@ struct AndroidFileSystemHelper
         // First, try reading from the external directory
         if (IsAbsolutePath)
         {
-            FS.open(fileName, FileAccessModeToIosOpenMode(OpenAttribs.AccessMode));
+            FS.open(fileName, FileAccessModeToIosOpenMode(AccessMode));
         }
         else if (!m_ExternalFilesDir.empty())
         {
@@ -104,7 +104,7 @@ struct AndroidFileSystemHelper
             if (ExternalFilesPath.back() != '/')
                 ExternalFilesPath.append("/");
             ExternalFilesPath.append(fileName);
-            FS.open(ExternalFilesPath.c_str(), FileAccessModeToIosOpenMode(OpenAttribs.AccessMode));
+            FS.open(ExternalFilesPath.c_str(), FileAccessModeToIosOpenMode(AccessMode));
         }
 
         if (FS && FS.is_open())
@@ -113,7 +113,7 @@ struct AndroidFileSystemHelper
         }
         else if (!IsAbsolutePath && m_AssetManager != nullptr)
         {
-            if (OpenAttribs.AccessMode != EFileAccessMode::Read)
+            if (AccessMode != EFileAccessMode::Read)
             {
                 LOG_ERROR_MESSAGE("Asset files can only be open for reading");
                 return false;
@@ -164,15 +164,15 @@ private:
 
 bool AndroidFile::Open(const FileOpenAttribs& OpenAttribs, std::fstream& IFS, AAsset*& AssetFile)
 {
-    return AndroidFileSystemHelper::GetInstance().OpenFile(OpenAttribs, IFS, AssetFile);
+    return AndroidFileSystemHelper::GetInstance().OpenFile(OpenAttribs.Location, OpenAttribs.AccessMode, IFS, AssetFile);
 }
 
 AndroidFile::AndroidFile(const FileOpenAttribs& OpenAttribs) :
     BasicFile{OpenAttribs}
 {
-    if (!Open(m_OpenAttribs, m_FS, m_AssetFile))
+    if (!Open(OpenAttribs, m_FS, m_AssetFile))
     {
-        LOG_ERROR_AND_THROW("Failed to open file ", m_OpenAttribs.strFilePath);
+        LOG_ERROR_AND_THROW("Failed to open file ", m_Path);
     }
 }
 
@@ -290,23 +290,16 @@ AndroidFile* AndroidFileSystem::OpenFile(const FileOpenAttribs& OpenAttribs)
     return pFile;
 }
 
-bool AndroidFileSystem::FileExists(const Char* strFilePath)
+bool AndroidFileSystem::FileExists(const FileSystemLocation& Location)
 {
-    std::fstream    FS;
-    AAsset*         AssetFile = nullptr;
-    FileOpenAttribs OpenAttribs;
-    OpenAttribs.strFilePath = strFilePath;
-    BasicFile   DummyFile{OpenAttribs};
-    const auto& Path   = DummyFile.GetPath(); // This is necessary to correct slashes
-    bool        Exists = AndroidFile::Open(Path.c_str(), FS, AssetFile);
-
-    if (FS && FS.is_open())
-        FS.close();
-    if (AssetFile != nullptr)
-        AAsset_close(AssetFile);
-
-    return Exists;
+    std::fstream FS;
+    AAsset*      Asset = nullptr;
+    const bool   Found = AndroidFileSystemHelper::GetInstance().OpenFile(Location, EFileAccessMode::Read, FS, Asset);
+    if (Found && Asset != nullptr)
+        AAsset_close(Asset);
+    return Found;
 }
+
 
 std::string AndroidFileSystem::GetLocalAppDataDirectory(const char* AppName /*= nullptr*/, bool Create /*= true*/)
 {

@@ -39,16 +39,26 @@ namespace Diligent
 
 bool CreateDirectoryImpl(const Char* strPath);
 
-bool WindowsStoreFileSystem::CreateDirectory(const Char* strPath)
+bool WindowsStoreFileSystem::CreateDirectory(const FileSystemLocation& Location)
 {
-    return CreateDirectoryImpl(strPath);
+    if (!Location.HasPath())
+    {
+        UNSUPPORTED("Operation requires a filesystem path");
+        return false;
+    }
+    return CreateDirectoryImpl(Location.GetPath());
 }
 
 void DeleteFileImpl(const Char* strPath);
 
-void WindowsStoreFileSystem::DeleteFile(const Char* strPath)
+void WindowsStoreFileSystem::DeleteFile(const FileSystemLocation& Location)
 {
-    return DeleteFileImpl(strPath);
+    if (!Location.HasPath())
+    {
+        UNSUPPORTED("Operation requires a filesystem path");
+        return;
+    }
+    DeleteFileImpl(Location.GetPath());
 }
 
 } // namespace Diligent
@@ -81,7 +91,7 @@ WindowsStoreFile::WindowsStoreFile(const FileOpenAttribs& OpenAttribs) :
     extendedParams.lpSecurityAttributes = nullptr;
     extendedParams.hTemplateFile        = nullptr;
 
-    auto  wstrPath           = WidenString(m_OpenAttribs.strFilePath);
+    auto  wstrPath           = WidenString(m_Path.c_str());
     DWORD dwDesiredAccess    = 0;
     DWORD dwShareMode        = 0;
     DWORD dwCreateDeposition = 0;
@@ -119,7 +129,7 @@ WindowsStoreFile::WindowsStoreFile(const FileOpenAttribs& OpenAttribs) :
 
     if (m_FileHandle->FH.Get() == INVALID_HANDLE_VALUE)
     {
-        LOG_ERROR_AND_THROW("Failed to open file ", m_OpenAttribs.strFilePath);
+        LOG_ERROR_AND_THROW("Failed to open file ", m_Path.c_str());
     }
 }
 
@@ -205,6 +215,9 @@ bool WindowsStoreFile::SetPos(size_t Offset, FilePosOrigin Origin)
 
 WindowsStoreFile* WindowsStoreFileSystem::OpenFile(const FileOpenAttribs& OpenAttribs)
 {
+    if (!OpenAttribs.Location)
+        return nullptr;
+
     WindowsStoreFile* pFile = nullptr;
     try
     {
@@ -217,48 +230,41 @@ WindowsStoreFile* WindowsStoreFileSystem::OpenFile(const FileOpenAttribs& OpenAt
     return pFile;
 }
 
-bool WindowsStoreFileSystem::FileExists(const Char* strFilePath)
+namespace
 {
-    FileOpenAttribs OpenAttribs;
-    OpenAttribs.AccessMode  = EFileAccessMode::Read;
-    OpenAttribs.strFilePath = strFilePath;
-    BasicFile   DummyFile{OpenAttribs};
-    const auto& Path = DummyFile.GetPath();
 
-    CREATEFILE2_EXTENDED_PARAMETERS extendedParams = {0};
+DWORD GetLocationAttributes(const FileSystemLocation& Location)
+{
+    if (!Location.HasPath())
+        return INVALID_FILE_ATTRIBUTES;
 
-    extendedParams.dwSize               = sizeof(CREATEFILE2_EXTENDED_PARAMETERS);
-    extendedParams.dwFileAttributes     = FILE_ATTRIBUTE_NORMAL;
-    extendedParams.dwFileFlags          = FILE_FLAG_SEQUENTIAL_SCAN;
-    extendedParams.dwSecurityQosFlags   = SECURITY_ANONYMOUS;
-    extendedParams.lpSecurityAttributes = nullptr;
-    extendedParams.hTemplateFile        = nullptr;
+    const int Length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Location.GetPath(), -1, nullptr, 0);
+    if (Length == 0)
+        return INVALID_FILE_ATTRIBUTES;
 
-    auto wstrPath = WidenString(Path);
+    std::wstring Path(Length, L'\0');
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Location.GetPath(), -1, Path.data(), Length) == 0)
+        return INVALID_FILE_ATTRIBUTES;
 
-    auto Handle = CreateFile2(
-        wstrPath.c_str(),
-        GENERIC_READ,
-        FILE_SHARE_READ,
-        OPEN_EXISTING,
-        &extendedParams);
-    bool Exists = false;
-    if (Handle != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle(Handle);
-        Exists = true;
-    }
-    return Exists;
+    WIN32_FILE_ATTRIBUTE_DATA Attributes;
+    return GetFileAttributesExW(Path.c_str(), GetFileExInfoStandard, &Attributes) ? Attributes.dwFileAttributes : INVALID_FILE_ATTRIBUTES;
+}
+
+} // namespace
+
+bool WindowsStoreFileSystem::FileExists(const FileSystemLocation& Location)
+{
+    const DWORD Attributes = GetLocationAttributes(Location);
+    return Attributes != INVALID_FILE_ATTRIBUTES && (Attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)) == 0;
+}
+
+bool WindowsStoreFileSystem::PathExists(const FileSystemLocation& Location)
+{
+    return GetLocationAttributes(Location) != INVALID_FILE_ATTRIBUTES;
 }
 
 
-bool WindowsStoreFileSystem::PathExists(const Char* strPath)
-{
-    UNSUPPORTED("Not implemented");
-    return false;
-}
-
-void WindowsStoreFileSystem::ClearDirectory(const Char* strPath)
+void WindowsStoreFileSystem::ClearDirectory(const FileSystemLocation& /*Location*/)
 {
     UNSUPPORTED("Not implemented");
 }

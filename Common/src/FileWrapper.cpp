@@ -29,16 +29,24 @@
 
 namespace Diligent
 {
-
-bool FileWrapper::ReadWholeFile(const char* FilePath, std::vector<Uint8>& Data, bool Silent)
+namespace
 {
-    if (FilePath == nullptr)
-    {
-        DEV_ERROR("File path must not be null");
-        return false;
-    }
 
-    FileWrapper File{FilePath, EFileAccessMode::Read};
+std::string_view GetFileName(const FileSystemLocation& Location)
+{
+    const Char* Path = Location.GetPath();
+    return Path ? std::string_view{Path} : Location.GetName();
+}
+
+} // namespace
+
+bool FileWrapper::ReadWholeFile(const FileSystemLocation& Location, std::vector<Uint8>& Data, bool Silent)
+{
+    if (!Location)
+        return false;
+
+    const auto  FilePath = GetFileName(Location);
+    FileWrapper File{Location};
     if (!File)
     {
         if (!Silent)
@@ -50,22 +58,17 @@ bool FileWrapper::ReadWholeFile(const char* FilePath, std::vector<Uint8>& Data, 
 
     const size_t Size = File->GetSize();
     Data.resize(Size);
-    if (Size > 0)
+    if (Size > 0 && !File->Read(Data.data(), Size))
     {
-        if (!File->Read(Data.data(), Size))
-        {
-            if (!Silent)
-            {
-                LOG_ERROR_MESSAGE("Failed to read file '", FilePath, "'.");
-            }
-            return false;
-        }
+        if (!Silent)
+            LOG_ERROR_MESSAGE("Failed to read file '", FilePath, "'.");
+        return false;
     }
 
     return true;
 }
 
-bool FileWrapper::ReadWholeFile(const char* FilePath, IDataBlob** ppData, bool Silent)
+bool FileWrapper::ReadWholeFile(const FileSystemLocation& Location, IDataBlob** ppData, bool Silent)
 {
     if (ppData == nullptr)
     {
@@ -73,9 +76,17 @@ bool FileWrapper::ReadWholeFile(const char* FilePath, IDataBlob** ppData, bool S
         return false;
     }
 
-    DEV_CHECK_ERR(*ppData == nullptr, "Data pointer is not null. This may result in memory leak.");
+    if (*ppData != nullptr)
+    {
+        DEV_ERROR("Data pointer must point to a null value");
+        return false;
+    }
 
-    FileWrapper File{FilePath, EFileAccessMode::Read};
+    if (!Location)
+        return false;
+
+    const auto  FilePath = GetFileName(Location);
+    FileWrapper File{Location};
     if (!File)
     {
         if (!Silent)
@@ -99,13 +110,10 @@ bool FileWrapper::ReadWholeFile(const char* FilePath, IDataBlob** ppData, bool S
     return true;
 }
 
-bool FileWrapper::WriteFile(const char* FilePath, const void* Data, size_t Size, bool Silent)
+bool FileWrapper::WriteFile(const FileSystemLocation& Location, const void* Data, size_t Size, bool Silent)
 {
-    if (FilePath == nullptr || FilePath[0] == '\0')
-    {
-        DEV_ERROR("File path must not be null or empty");
+    if (!Location)
         return false;
-    }
 
     if (Data == nullptr)
     {
@@ -113,7 +121,8 @@ bool FileWrapper::WriteFile(const char* FilePath, const void* Data, size_t Size,
         return false;
     }
 
-    FileWrapper File{FilePath, EFileAccessMode::Overwrite};
+    const auto  FilePath = GetFileName(Location);
+    FileWrapper File{Location, EFileAccessMode::Overwrite};
     if (!File)
     {
         if (!Silent)
@@ -123,7 +132,12 @@ bool FileWrapper::WriteFile(const char* FilePath, const void* Data, size_t Size,
         return false;
     }
 
-    if (!File->Write(Data, Size))
+    bool IsWriteSuccessful = File->Write(Data, Size);
+#if PLATFORM_WEB
+    if (IsWriteSuccessful)
+        IsWriteSuccessful = File->Flush();
+#endif
+    if (!IsWriteSuccessful)
     {
         if (!Silent)
         {
