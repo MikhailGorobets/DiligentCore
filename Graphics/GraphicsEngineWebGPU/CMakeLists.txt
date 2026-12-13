@@ -186,7 +186,7 @@ PRIVATE
 )
 
 if (PLATFORM_WEB)
-    target_link_options(Diligent-GraphicsEngineWebGPU-static PUBLIC "-pthread")
+    target_link_options(Diligent-GraphicsEngineWebGPU-static PUBLIC -pthread)
 endif()
 
 target_compile_definitions(Diligent-GraphicsEngineWebGPU-shared PUBLIC DILIGENT_WEBGPU_SHARED=1)

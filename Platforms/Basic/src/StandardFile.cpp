@@ -29,6 +29,11 @@
 #include "DebugUtilities.hpp"
 #include "Errors.hpp"
 
+#if PLATFORM_LINUX || PLATFORM_APPLE || PLATFORM_WEB
+#    include <cstring>
+#    include <cerrno>
+#endif
+
 namespace Diligent
 {
 
@@ -37,11 +42,14 @@ StandardFile::StandardFile(const FileOpenAttribs& OpenAttribs) :
     m_pFile{nullptr}
 {
 #if PLATFORM_LINUX || PLATFORM_APPLE || PLATFORM_WEB
+    if (!OpenAttribs.Location.GetPath())
+        LOG_ERROR_AND_THROW("Invalid file location");
+
     String OpenModeStr = GetOpenModeStr();
-    m_pFile            = fopen(m_OpenAttribs.strFilePath, OpenModeStr.c_str());
+    m_pFile            = fopen(m_Path.c_str(), OpenModeStr.c_str());
     if (m_pFile == nullptr)
     {
-        LOG_ERROR_AND_THROW("Failed to open file ", m_OpenAttribs.strFilePath,
+        LOG_ERROR_AND_THROW("Failed to open file ", m_Path.c_str(),
                             "\nThe following error occurred: ", strerror(errno));
     }
 #endif

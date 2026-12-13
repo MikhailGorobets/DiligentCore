@@ -39,16 +39,16 @@ namespace Diligent
 
 bool CreateDirectoryImpl(const Char* strPath);
 
-bool WindowsStoreFileSystem::CreateDirectory(const Char* strPath)
+bool WindowsStoreFileSystem::CreateDirectory(const FileSystemLocation& Location)
 {
-    return CreateDirectoryImpl(strPath);
+    return CreateDirectoryImpl(Location.GetPath());
 }
 
 void DeleteFileImpl(const Char* strPath);
 
-void WindowsStoreFileSystem::DeleteFile(const Char* strPath)
+void WindowsStoreFileSystem::DeleteFile(const FileSystemLocation& Location)
 {
-    return DeleteFileImpl(strPath);
+    return DeleteFileImpl(Location.GetPath());
 }
 
 } // namespace Diligent
@@ -81,7 +81,7 @@ WindowsStoreFile::WindowsStoreFile(const FileOpenAttribs& OpenAttribs) :
     extendedParams.lpSecurityAttributes = nullptr;
     extendedParams.hTemplateFile        = nullptr;
 
-    auto  wstrPath           = WidenString(m_OpenAttribs.strFilePath);
+    auto  wstrPath           = WidenString(m_Path.c_str());
     DWORD dwDesiredAccess    = 0;
     DWORD dwShareMode        = 0;
     DWORD dwCreateDeposition = 0;
@@ -119,7 +119,7 @@ WindowsStoreFile::WindowsStoreFile(const FileOpenAttribs& OpenAttribs) :
 
     if (m_FileHandle->FH.Get() == INVALID_HANDLE_VALUE)
     {
-        LOG_ERROR_AND_THROW("Failed to open file ", m_OpenAttribs.strFilePath);
+        LOG_ERROR_AND_THROW("Failed to open file ", m_Path.c_str());
     }
 }
 
@@ -217,13 +217,11 @@ WindowsStoreFile* WindowsStoreFileSystem::OpenFile(const FileOpenAttribs& OpenAt
     return pFile;
 }
 
-bool WindowsStoreFileSystem::FileExists(const Char* strFilePath)
+bool WindowsStoreFileSystem::FileExists(const FileSystemLocation& Location)
 {
-    FileOpenAttribs OpenAttribs;
-    OpenAttribs.AccessMode  = EFileAccessMode::Read;
-    OpenAttribs.strFilePath = strFilePath;
-    BasicFile   DummyFile{OpenAttribs};
-    const auto& Path = DummyFile.GetPath();
+    const auto* Path = Location.GetPath();
+    if (!Path)
+        return false;
 
     CREATEFILE2_EXTENDED_PARAMETERS extendedParams = {0};
 
@@ -252,13 +250,13 @@ bool WindowsStoreFileSystem::FileExists(const Char* strFilePath)
 }
 
 
-bool WindowsStoreFileSystem::PathExists(const Char* strPath)
+bool WindowsStoreFileSystem::PathExists(const FileSystemLocation&)
 {
     UNSUPPORTED("Not implemented");
     return false;
 }
 
-void WindowsStoreFileSystem::ClearDirectory(const Char* strPath)
+void WindowsStoreFileSystem::ClearDirectory(const FileSystemLocation&)
 {
     UNSUPPORTED("Not implemented");
 }
