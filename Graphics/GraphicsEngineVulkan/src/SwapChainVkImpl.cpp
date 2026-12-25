@@ -197,6 +197,10 @@ void SwapChainVkImpl::CreateVulkanSwapChain()
     VERIFY_EXPR(formatCount == SupportedFormats.size());
     m_VkColorFormat = TexFormatToVkFormat(m_SwapChainDesc.ColorBufferFormat);
 
+    const VkColorSpaceKHR PreferredColorSpace = m_VkColorFormat == VK_FORMAT_R16G16B16A16_SFLOAT ?
+        VK_COLOR_SPACE_EXTENDED_SRGB_NONLINEAR_EXT :
+        VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+
     VkColorSpaceKHR ColorSpace = VK_COLORSPACE_SRGB_NONLINEAR_KHR;
     if (formatCount == 1 && SupportedFormats[0].format == VK_FORMAT_UNDEFINED)
     {
@@ -211,11 +215,10 @@ void SwapChainVkImpl::CreateVulkanSwapChain()
         bool FmtFound = false;
         for (const VkSurfaceFormatKHR& SrfFmt : SupportedFormats)
         {
-            if (SrfFmt.format == m_VkColorFormat)
+            if (SrfFmt.format == m_VkColorFormat && (!FmtFound || SrfFmt.colorSpace == PreferredColorSpace))
             {
                 FmtFound   = true;
                 ColorSpace = SrfFmt.colorSpace;
-                break;
             }
         }
         if (!FmtFound)

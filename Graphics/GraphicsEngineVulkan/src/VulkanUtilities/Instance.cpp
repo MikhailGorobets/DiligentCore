@@ -402,6 +402,8 @@ Instance::Instance(const CreateInfo& CI) :
 #if defined(VK_USE_PLATFORM_METAL_EXT)
         if (IsExtensionAvailable(VK_EXT_METAL_SURFACE_EXTENSION_NAME))
             InstanceExtensions.push_back(VK_EXT_METAL_SURFACE_EXTENSION_NAME);
+        if (IsExtensionAvailable(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME))
+            InstanceExtensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
 #endif
     };
 
