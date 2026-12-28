@@ -526,7 +526,8 @@ std::string RemapWGSLResourceBindings(const std::string&         WGSL,
                                       const WGSLResourceMapping& ResMapping,
                                       const char*                EmulatedArrayIndexSuffix,
                                       const char*                EntryPoint,
-                                      std::string*               pRemappedEntryPoint)
+                                      std::string*               pRemappedEntryPoint,
+                                      bool                       StripReflection)
 {
     tint::Source::File srcFile("", WGSL);
     tint::Program      Program = tint::wgsl::reader::Parse(&srcFile, {tint::wgsl::AllowedFeatures::Everything()});
@@ -679,6 +680,7 @@ std::string RemapWGSLResourceBindings(const std::string&         WGSL,
     WGSLWriterOptions.allow_non_uniform_derivatives         = true;
     WGSLWriterOptions.allow_non_uniform_subgroup_operations = true;
     WGSLWriterOptions.allowed_features                      = tint::wgsl::AllowedFeatures::Everything();
+    WGSLWriterOptions.minify                                = StripReflection;
     // WgslFromIR performs these same two steps. Keep the generated program so
     // we can read the final name: Tint may rename an entry point both in IR and
     // while creating the WGSL program, without updating the IR name in the latter case.
@@ -719,15 +721,18 @@ std::string RemapWGSLResourceBindings(const std::string&         WGSL,
 
     std::string PatchedWGSL = std::move(GenerationResult->wgsl);
 
-    // Tint does not preserve comments. Carry reflection across the rewrite using
-    // the same binding-point mapping as the shader, including emulated arrays.
-    for (auto& Entry : Reflection.Resources)
+    if (!StripReflection)
     {
-        auto It = BindingPoints.find(tint::BindingPoint{Entry.first.Group, Entry.first.Binding});
-        if (It != BindingPoints.end())
-            RemappedReflection.Resources[{It->second.group, It->second.binding}] = std::move(Entry.second);
+        // Tint does not preserve comments. Carry reflection across the rewrite using
+        // the same binding-point mapping as the shader, including emulated arrays.
+        for (auto& Entry : Reflection.Resources)
+        {
+            auto It = BindingPoints.find(tint::BindingPoint{Entry.first.Group, Entry.first.Binding});
+            if (It != BindingPoints.end())
+                RemappedReflection.Resources[{It->second.group, It->second.binding}] = std::move(Entry.second);
+        }
+        AppendWGSLShaderReflection(PatchedWGSL, RemappedReflection);
     }
-    AppendWGSLShaderReflection(PatchedWGSL, RemappedReflection);
 
     // If original WGSL contains shader source language definition, append it to the patched WGSL
     SHADER_SOURCE_LANGUAGE SrcLang = ParseShaderSourceLanguageDefinition(WGSL);

@@ -124,6 +124,7 @@ public:
         const Uint32                                             SignatureCount,
         const TBindIndexToBindGroupIndex&                        BindIndexToBindGroupIndex,
         bool                                                     bVerifyOnly,
+        bool                                                     bStripReflection,
         const char*                                              PipelineName,
         TShaderResources*                                        pShaderResources     = nullptr,
         TResourceAttibutions*                                    pResourceAttibutions = nullptr) noexcept(false);

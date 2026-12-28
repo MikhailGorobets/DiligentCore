@@ -186,11 +186,13 @@ void SerializedPipelineStateImpl::PatchShadersWebGPU(const CreateInfoType& Creat
         }
         VERIFY_EXPR(BindGroupLayoutCount <= MAX_RESOURCE_SIGNATURES * 2);
 
+        const bool bStripReflection = m_Data.Aux.NoShaderReflection;
         PipelineStateWebGPUImpl::RemapOrVerifyShaderResources(ShaderStagesWebGPU,
                                                               Signatures.data(),
                                                               SignaturesCount,
                                                               BindIndexToBGIndex,
                                                               false, // bVerifyOnly
+                                                              bStripReflection,
                                                               CreateInfo.PSODesc.Name);
     }
 

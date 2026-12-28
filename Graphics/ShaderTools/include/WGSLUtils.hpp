@@ -65,11 +65,13 @@ using WGSLResourceMapping = std::unordered_map<std::string, WGSLResourceBindingI
 // output is unchanged on failure and may also supply the input entry-point name.
 // Returns an empty string if an active resource cannot be mapped unambiguously,
 // including distinct resource names sharing a destination across entry points.
+// If StripReflection is true, the output is minified and contains no metadata.
 std::string RemapWGSLResourceBindings(const std::string&         WGSL,
                                       const WGSLResourceMapping& ResMapping,
                                       const char*                EmulatedArrayIndexSuffix,
                                       const char*                EntryPoint          = nullptr,
-                                      std::string*               pRemappedEntryPoint = nullptr);
+                                      std::string*               pRemappedEntryPoint = nullptr,
+                                      bool                       StripReflection     = false);
 
 
 /// When WGSL is generated from SPIR-V, the names of resources may be mangled

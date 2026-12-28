@@ -709,6 +709,39 @@ override Shared: u32 = 1;
     }
 }
 
+TEST(WGSLUtils, RemapStripsReflection)
+{
+    const std::string WGSL = R"(
+struct ConstantsData
+{
+    Scale: vec4f,
+}
+@group(0) @binding(0) var<uniform> Constants: ConstantsData;
+@group(0) @binding(1) var<storage, read_write> Output: array<vec4f>;
+@id(7) override Offset: f32 = 2.0;
+@compute @workgroup_size(1) fn main() { Output[0] = Constants.Scale + Offset; }
+)";
+
+    const WGSLResourceMapping Mapping{{"Constants", {1, 2}}, {"Output", {1, 3}}};
+    std::string               RemappedEntryPoint;
+    const std::string         Remapped = RemapWGSLResourceBindings(WGSL, Mapping, nullptr, "main", &RemappedEntryPoint, true);
+    ASSERT_FALSE(Remapped.empty());
+    EXPECT_EQ(RemappedEntryPoint, "main");
+    for (const char* Name : {"ConstantsData", "Scale", "Output", "$DILIGENT_WGSL_REFLECTION"})
+        EXPECT_EQ(Remapped.find(Name), std::string::npos) << Name;
+
+    tint::Source::File File{"", Remapped};
+    auto               Program = tint::wgsl::reader::Parse(&File, {tint::wgsl::AllowedFeatures::Everything()});
+    ASSERT_TRUE(Program.IsValid()) << Program.Diagnostics().Str();
+    tint::inspector::Inspector Inspector{Program};
+    const auto                 EntryPoints = Inspector.GetEntryPoints();
+    ASSERT_EQ(EntryPoints.size(), 1u);
+    EXPECT_EQ(EntryPoints[0].name, "main");
+    ASSERT_EQ(EntryPoints[0].overrides.size(), 1u);
+    EXPECT_EQ(EntryPoints[0].overrides[0].id.value, 7u);
+    EXPECT_EQ(Inspector.GetResourceBindings("main").size(), 2u);
+}
+
 TEST(WGSLUtils, RemapPreservesOverrideIds)
 {
     const std::string         WGSL = R"(

@@ -243,6 +243,7 @@ void PipelineStateWebGPUImpl::RemapOrVerifyShaderResources(
     const Uint32                                             SignatureCount,
     const TBindIndexToBindGroupIndex&                        BindIndexToBindGroupIndex,
     bool                                                     bVerifyOnly,
+    bool                                                     bStripReflection,
     const char*                                              PipelineName,
     TShaderResources*                                        pDvpShaderResources,
     TResourceAttibutions*                                    pDvpResourceAttibutions) noexcept(false)
@@ -359,7 +360,7 @@ void PipelineStateWebGPUImpl::RemapOrVerifyShaderResources(
             LOG_ERROR_AND_THROW("Diligent engine was not linked with Tint, use PSO_CREATE_FLAG_DONT_REMAP_SHADER_RESOURCES flag.");
 #else
             PatchedWGSL = RemapWGSLResourceBindings(pShader->GetWGSL(), ResMapping, pShader->GetEmulatedArrayIndexSuffix(),
-                                                    pShader->GetEntryPoint(), &ShaderStage.PatchedEntryPoint);
+                                                    pShader->GetEntryPoint(), &ShaderStage.PatchedEntryPoint, bStripReflection);
             if (PatchedWGSL.empty())
             {
                 LOG_ERROR_AND_THROW("Failed to remap resources for shader '", pShader->GetDesc().Name,
@@ -391,12 +392,12 @@ void PipelineStateWebGPUImpl::InitPipelineLayout(const PipelineStateCreateInfo& 
         for (Uint32 i = 0; i < m_SignatureCount; ++i)
             BindIndexToBindGroupIndex[i] = m_PipelineLayout.GetFirstBindGroupIndex(i);
 
-        // Note that we always need to strip reflection information when it is present
         RemapOrVerifyShaderResources(ShaderStages,
                                      m_Signatures,
                                      m_SignatureCount,
                                      BindIndexToBindGroupIndex,
                                      VerifyBindings, // VerifyOnly
+                                     false,          // bStripReflection
                                      m_Desc.Name,
 #ifdef DILIGENT_DEVELOPMENT
                                      &m_ShaderResources, &m_ResourceAttibutions
