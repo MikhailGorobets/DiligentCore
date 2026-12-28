@@ -31,8 +31,12 @@ if(D3D11_SUPPORTED OR D3D12_SUPPORTED OR VULKAN_SUPPORTED OR METAL_SUPPORTED OR 
 endif()
 
 set(ENABLE_WGSL FALSE)
+set(USE_TINT FALSE)
 if(WEBGPU_SUPPORTED)
 	set(ENABLE_WGSL TRUE)
+    if (NOT ${DILIGENT_NO_TINT})
+        set(USE_TINT TRUE)
+    endif()
 endif()
 
 if(ENABLE_GLSL)
@@ -46,8 +50,12 @@ if(ENABLE_HLSL)
 endif()
 
 if(ENABLE_WGSL)
-    list(APPEND SOURCE src/WGSLUtils.cpp src/WGSLShaderResources.cpp src/WGSLShaderReflection.cpp)
+    list(APPEND SOURCE src/WGSLShaderResourceAttribs.cpp src/WGSLShaderReflection.cpp)
     list(APPEND INCLUDE include/WGSLUtils.hpp include/WGSLShaderResources.hpp include/WGSLShaderReflection.hpp)
+
+    if (${USE_TINT})
+        list(APPEND SOURCE src/WGSLUtils.cpp src/WGSLShaderResources.cpp)
+    endif()
 endif()
 
 if(D3D11_SUPPORTED OR D3D12_SUPPORTED)
@@ -200,7 +208,7 @@ if(ENABLE_SPIRV)
     endif()
 endif()
 
-if(ENABLE_WGSL)
+if (${USE_TINT})
     target_link_libraries(Diligent-ShaderTools
     PRIVATE
         libtint

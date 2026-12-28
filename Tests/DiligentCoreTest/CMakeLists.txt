@@ -13,7 +13,7 @@ if(NOT GL_SUPPORTED AND NOT GLES_SUPPORTED AND NOT VULKAN_SUPPORTED)
     list(REMOVE_ITEM SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/ShaderTools/GLSLUtilsTest.cpp)
 endif()
 
-if(NOT WEBGPU_SUPPORTED)
+if(NOT WEBGPU_SUPPORTED OR DILIGENT_NO_TINT)
     list(REMOVE_ITEM SOURCE
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ShaderTools/WGSLUtilsTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ShaderTools/WGSLShaderResourcesTest.cpp
@@ -78,7 +78,7 @@ PRIVATE
     xxHash::xxhash
 )
 
-if(WEBGPU_SUPPORTED)
+if(WEBGPU_SUPPORTED AND NOT DILIGENT_NO_TINT)
     target_link_libraries(DiligentCoreTest PRIVATE libtint dawn_utils_config)
 endif()
 

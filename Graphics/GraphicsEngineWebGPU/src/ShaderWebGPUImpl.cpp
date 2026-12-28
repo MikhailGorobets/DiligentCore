@@ -177,11 +177,15 @@ void ShaderWebGPUImpl::Initialize(const ShaderCreateInfo& ShaderCI,
             LOG_ERROR_AND_THROW("Shader source must be provided through one of the 'Source', 'FilePath' or 'ByteCode' members");
         }
 
+#if DILIGENT_NO_TINT
+        LOG_ERROR_AND_THROW("Diligent engine was not linked with Tint, use WGSL shaders.");
+#else
         m_WGSL = ConvertSPIRVtoWGSL(SPIRV, ShaderCI.LoadConstantBufferReflection);
         if (m_WGSL.empty())
         {
             LOG_ERROR_AND_THROW("Failed to convert SPIRV to WGSL for shader '", m_Desc.Name, '\'');
         }
+#endif
     }
     else
     {
@@ -203,6 +207,9 @@ void ShaderWebGPUImpl::Initialize(const ShaderCreateInfo& ShaderCI,
     // Load shader resources
     if ((ShaderCI.CompileFlags & SHADER_COMPILE_FLAG_SKIP_REFLECTION) == 0)
     {
+#if DILIGENT_NO_TINT
+        LOG_ERROR_AND_THROW("Diligent engine was not linked with Tint, use SHADER_COMPILE_FLAG_SKIP_REFLECTION flag.");
+#else
         IMemoryAllocator& Allocator = GetRawAllocator();
 
         std::unique_ptr<void, STDDeleterRawMem<void>> pRawMem{
@@ -223,6 +230,7 @@ void ShaderWebGPUImpl::Initialize(const ShaderCreateInfo& ShaderCI,
             };
         m_pShaderResources.reset(static_cast<WGSLShaderResources*>(pRawMem.release()), STDDeleterRawMem<WGSLShaderResources>(Allocator));
         m_EntryPoint = m_pShaderResources->GetEntryPoint();
+#endif
     }
 
     m_Status.store(SHADER_STATUS_READY);

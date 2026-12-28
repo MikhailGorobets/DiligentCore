@@ -311,42 +311,6 @@ TEXTURE_FORMAT TintTexelFormatToTextureFormat(const tint::inspector::ResourceBin
     }
 }
 
-WEB_GPU_BINDING_TYPE GetWebGPUTextureBindingType(WGSLShaderResourceAttribs::TextureSampleType SampleType, bool IsMultisample, bool IsUnfilterable)
-{
-    using TextureSampleType = WGSLShaderResourceAttribs::TextureSampleType;
-    switch (SampleType)
-    {
-        case TextureSampleType::Float:
-            return IsMultisample ?
-                (IsUnfilterable ? WEB_GPU_BINDING_TYPE_UNFILTERABLE_FLOAT_TEXTURE_MS : WEB_GPU_BINDING_TYPE_FLOAT_TEXTURE_MS) :
-                (IsUnfilterable ? WEB_GPU_BINDING_TYPE_UNFILTERABLE_FLOAT_TEXTURE : WEB_GPU_BINDING_TYPE_FLOAT_TEXTURE);
-
-        case TextureSampleType::UInt:
-            return IsMultisample ?
-                WEB_GPU_BINDING_TYPE_UINT_TEXTURE_MS :
-                WEB_GPU_BINDING_TYPE_UINT_TEXTURE;
-
-        case TextureSampleType::SInt:
-            return IsMultisample ?
-                WEB_GPU_BINDING_TYPE_SINT_TEXTURE_MS :
-                WEB_GPU_BINDING_TYPE_SINT_TEXTURE;
-
-        case TextureSampleType::UnfilterableFloat:
-            return IsMultisample ?
-                WEB_GPU_BINDING_TYPE_UNFILTERABLE_FLOAT_TEXTURE_MS :
-                WEB_GPU_BINDING_TYPE_UNFILTERABLE_FLOAT_TEXTURE;
-
-        case TextureSampleType::Depth:
-            return IsMultisample ?
-                WEB_GPU_BINDING_TYPE_DEPTH_TEXTURE_MS :
-                WEB_GPU_BINDING_TYPE_DEPTH_TEXTURE;
-
-        default:
-            UNEXPECTED("Unexpected texture sample type");
-            return WEB_GPU_BINDING_TYPE_DEFAULT;
-    }
-}
-
 SHADER_CODE_BASIC_TYPE TintOverrideTypeToShaderCodeBasicType(tint::inspector::Override::Type OverrideType)
 {
     using TintOverrideType = tint::inspector::Override::Type;
@@ -382,138 +346,6 @@ WGSLShaderResourceAttribs::WGSLShaderResourceAttribs(const char*                
     BufferStaticSize {TintBinding.resource_type == tint::inspector::ResourceBinding::ResourceType::kUniformBuffer ? static_cast<Uint32>(TintBinding.size) : 0}
 // clang-format on
 {}
-
-WGSLShaderResourceAttribs::WGSLShaderResourceAttribs(const char*        _Name,
-                                                     ResourceType       _Type,
-                                                     Uint16             _ArraySize,
-                                                     RESOURCE_DIMENSION _ResourceDim,
-                                                     TEXTURE_FORMAT     _Format,
-                                                     TextureSampleType  _SampleType,
-                                                     uint16_t           _BindGroup,
-                                                     uint16_t           _BindIndex,
-                                                     Uint32             _BufferStaticSize) noexcept :
-    Name{_Name},
-    ArraySize{_ArraySize},
-    Type{_Type},
-    ResourceDim{_ResourceDim},
-    Format{_Format},
-    BindGroup{_BindGroup},
-    BindIndex{_BindIndex},
-    SampleType{_SampleType},
-    BufferStaticSize{_BufferStaticSize}
-{
-}
-
-SHADER_RESOURCE_TYPE WGSLShaderResourceAttribs::GetShaderResourceType(ResourceType Type)
-{
-    static_assert(Uint32{WGSLShaderResourceAttribs::ResourceType::NumResourceTypes} == 13, "Please handle the new resource type below");
-    switch (Type)
-    {
-        case WGSLShaderResourceAttribs::ResourceType::UniformBuffer:
-            return SHADER_RESOURCE_TYPE_CONSTANT_BUFFER;
-
-        case WGSLShaderResourceAttribs::ResourceType::ROStorageBuffer:
-            return SHADER_RESOURCE_TYPE_BUFFER_SRV;
-
-        case WGSLShaderResourceAttribs::ResourceType::RWStorageBuffer:
-            return SHADER_RESOURCE_TYPE_BUFFER_UAV;
-
-        case WGSLShaderResourceAttribs::ResourceType::Sampler:
-        case WGSLShaderResourceAttribs::ResourceType::ComparisonSampler:
-            return SHADER_RESOURCE_TYPE_SAMPLER;
-
-        case WGSLShaderResourceAttribs::ResourceType::Texture:
-        case WGSLShaderResourceAttribs::ResourceType::TextureMS:
-        case WGSLShaderResourceAttribs::ResourceType::DepthTexture:
-        case WGSLShaderResourceAttribs::ResourceType::DepthTextureMS:
-            return SHADER_RESOURCE_TYPE_TEXTURE_SRV;
-
-        case WGSLShaderResourceAttribs::ResourceType::WOStorageTexture:
-        case WGSLShaderResourceAttribs::ResourceType::ROStorageTexture:
-        case WGSLShaderResourceAttribs::ResourceType::RWStorageTexture:
-            return SHADER_RESOURCE_TYPE_TEXTURE_UAV;
-
-        case WGSLShaderResourceAttribs::ResourceType::ExternalTexture:
-            LOG_WARNING_MESSAGE("External textures are not currently supported");
-            return SHADER_RESOURCE_TYPE_UNKNOWN;
-
-        default:
-            UNEXPECTED("Unknown WGSL resource type");
-            return SHADER_RESOURCE_TYPE_UNKNOWN;
-    }
-}
-
-PIPELINE_RESOURCE_FLAGS WGSLShaderResourceAttribs::GetPipelineResourceFlags(ResourceType Type)
-{
-    return PIPELINE_RESOURCE_FLAG_NONE;
-}
-
-WebGPUResourceAttribs WGSLShaderResourceAttribs::GetWebGPUAttribs(SHADER_VARIABLE_FLAGS Flags) const
-{
-    WebGPUResourceAttribs WebGPUAttribs;
-    static_assert(Uint32{WGSLShaderResourceAttribs::ResourceType::NumResourceTypes} == 13, "Please handle the new resource type below");
-    switch (Type)
-    {
-        case ResourceType::UniformBuffer:
-        case ResourceType::ROStorageBuffer:
-        case ResourceType::RWStorageBuffer:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_DEFAULT;
-            break;
-
-        case ResourceType::Sampler:
-            WebGPUAttribs.BindingType = (Flags & SHADER_VARIABLE_FLAG_NON_FILTERING_SAMPLER_WEBGPU) ? WEB_GPU_BINDING_TYPE_NON_FILTERING_SAMPLER : WEB_GPU_BINDING_TYPE_FILTERING_SAMPLER;
-            break;
-
-        case ResourceType::ComparisonSampler:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_COMPARISON_SAMPLER;
-            break;
-
-        case ResourceType::Texture:
-        case ResourceType::TextureMS:
-            WebGPUAttribs.BindingType = GetWebGPUTextureBindingType(SampleType, /* IsMultisample = */ Type == ResourceType::TextureMS, /* IsUnfilterable = */ (Flags & SHADER_VARIABLE_FLAG_UNFILTERABLE_FLOAT_TEXTURE_WEBGPU));
-            break;
-
-        case ResourceType::DepthTexture:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_DEPTH_TEXTURE;
-            break;
-
-        case ResourceType::DepthTextureMS:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_DEPTH_TEXTURE_MS;
-            break;
-
-        case ResourceType::WOStorageTexture:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_WRITE_ONLY_TEXTURE_UAV;
-            break;
-
-        case ResourceType::ROStorageTexture:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_READ_ONLY_TEXTURE_UAV;
-            break;
-
-        case ResourceType::RWStorageTexture:
-            WebGPUAttribs.BindingType = WEB_GPU_BINDING_TYPE_READ_WRITE_TEXTURE_UAV;
-            break;
-
-        case ResourceType::ExternalTexture:
-            LOG_WARNING_MESSAGE("External textures are not currently supported");
-            break;
-
-        default:
-            UNEXPECTED("Unknown WGSL resource type");
-    }
-
-    if (Type == ResourceType::Texture ||
-        Type == ResourceType::TextureMS ||
-        Type == ResourceType::DepthTexture ||
-        Type == ResourceType::DepthTextureMS ||
-        Type == ResourceType::WOStorageTexture ||
-        Type == ResourceType::ROStorageTexture ||
-        Type == ResourceType::RWStorageTexture)
-    {
-        WebGPUAttribs.TextureViewDim = GetResourceDimension();
-    }
-    WebGPUAttribs.UAVTextureFormat = Format;
-    return WebGPUAttribs;
-}
 
 namespace
 {
@@ -1150,18 +982,6 @@ WGSLShaderResources::~WGSLShaderResources()
 
     for (Uint32 n = 0; n < GetNumSpecConstants(); ++n)
         GetSpecConstant(n).~WGSLSpecializationConstantAttribs();
-}
-
-const WGSLSpecializationConstantAttribs& WGSLShaderResources::GetSpecConstant(Uint32 n) const noexcept
-{
-    VERIFY(n < m_NumSpecConstants, "Specialization constant index (", n, ") is out of range. Total spec constant count: ", m_NumSpecConstants);
-    const WGSLShaderResourceAttribs* ResourceMemoryEnd = reinterpret_cast<const WGSLShaderResourceAttribs*>(m_MemoryBuffer.get()) + GetTotalResources();
-    return reinterpret_cast<const WGSLSpecializationConstantAttribs*>(ResourceMemoryEnd)[n];
-}
-
-WGSLSpecializationConstantAttribs& WGSLShaderResources::GetSpecConstant(Uint32 n) noexcept
-{
-    return const_cast<WGSLSpecializationConstantAttribs&>(const_cast<const WGSLShaderResources*>(this)->GetSpecConstant(n));
 }
 
 std::string WGSLShaderResources::DumpResources()

@@ -178,10 +178,15 @@ if (${DILIGENT_NO_GLSLANG})
     message("GLSLang is not being built. WebGPU backend will only be able to consume SPIRV byte code.")
 endif()
 
+if (${DILIGENT_NO_TINT})
+    message("Tint is disabled. WebGPU backend will only be able to consume WGSL shaders without reflection.")
+endif()
+
 target_compile_definitions(Diligent-GraphicsEngineWebGPU-static
 PRIVATE
     DILIGENT_NO_GLSLANG=$<BOOL:${DILIGENT_NO_GLSLANG}>
     DILIGENT_NO_HLSL=$<BOOL:${DILIGENT_NO_HLSL}>
+    DILIGENT_NO_TINT=$<BOOL:${DILIGENT_NO_TINT}>
 )
 
 if (PLATFORM_WEB)

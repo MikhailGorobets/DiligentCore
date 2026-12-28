@@ -166,8 +166,13 @@ add_subdirectory(abseil-cpp EXCLUDE_FROM_ALL)
 set_directory_root_folder("abseil-cpp" "DiligentCore/ThirdParty")
 
 if (WEBGPU_SUPPORTED)
-    add_subdirectory(dawn EXCLUDE_FROM_ALL)
-    set_directory_root_folder("dawn" "DiligentCore/ThirdParty/dawn")
+    option(DILIGENT_NO_TINT "Do NOT use Tint WGSL compiler" OFF)
+
+    # On Web, Dawn is only required for Tint
+    if (NOT PLATFORM_WEB OR NOT ${DILIGENT_NO_TINT})
+        add_subdirectory(dawn EXCLUDE_FROM_ALL)
+        set_directory_root_folder("dawn" "DiligentCore/ThirdParty/dawn")
+    endif()
 endif()
 
 if(DILIGENT_USE_OPENXR AND NOT (TARGET openxr_loader))

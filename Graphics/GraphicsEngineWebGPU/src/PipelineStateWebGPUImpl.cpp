@@ -259,7 +259,15 @@ void PipelineStateWebGPUImpl::RemapOrVerifyShaderResources(
         const SHADER_TYPE       ShaderType  = ShaderStage.Type;
 
         const auto& pShaderResources = pShader->GetShaderResources();
-        VERIFY_EXPR(pShaderResources);
+        if (!pShaderResources)
+        {
+            // Bindings can't be verified without reflection
+            if (bVerifyOnly)
+                continue;
+
+            LOG_ERROR_AND_THROW("Shader '", pShader->GetDesc().Name, "' in pipeline '", PipelineName,
+                                "' was created without reflection, use PSO_CREATE_FLAG_DONT_REMAP_SHADER_RESOURCES flag.");
+        }
 
         if (pDvpShaderResources)
             pDvpShaderResources->emplace_back(pShaderResources);
@@ -347,6 +355,9 @@ void PipelineStateWebGPUImpl::RemapOrVerifyShaderResources(
 
         if (!bVerifyOnly)
         {
+#if DILIGENT_NO_TINT
+            LOG_ERROR_AND_THROW("Diligent engine was not linked with Tint, use PSO_CREATE_FLAG_DONT_REMAP_SHADER_RESOURCES flag.");
+#else
             PatchedWGSL = RemapWGSLResourceBindings(pShader->GetWGSL(), ResMapping, pShader->GetEmulatedArrayIndexSuffix(),
                                                     pShader->GetEntryPoint(), &ShaderStage.PatchedEntryPoint);
             if (PatchedWGSL.empty())
@@ -354,6 +365,7 @@ void PipelineStateWebGPUImpl::RemapOrVerifyShaderResources(
                 LOG_ERROR_AND_THROW("Failed to remap resources for shader '", pShader->GetDesc().Name,
                                     "' in pipeline '", PipelineName, "'.");
             }
+#endif
         }
     }
 }
@@ -899,7 +911,12 @@ PipelineResourceSignatureDescWrapper PipelineStateWebGPUImpl::GetDefaultResource
 
     for (const ShaderStageInfo& Stage : ShaderStages)
     {
-        const ShaderWebGPUImpl*    pShader         = Stage.pShader;
+        const ShaderWebGPUImpl* pShader = Stage.pShader;
+        if (!pShader->GetShaderResources())
+        {
+            LOG_ERROR_AND_THROW("Shader '", pShader->GetDesc().Name, "' in pipeline '", (PSOName != nullptr ? PSOName : "<null>"),
+                                "' was created without reflection, use explicit resource signatures.");
+        }
         const WGSLShaderResources& ShaderResources = *pShader->GetShaderResources();
 
         ShaderResources.ProcessResources(

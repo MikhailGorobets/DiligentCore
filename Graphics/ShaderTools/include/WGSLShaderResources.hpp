@@ -229,9 +229,14 @@ public:
     const WGSLShaderResourceAttribs& GetExtTexture(Uint32 n) const noexcept { return GetResAttribs(n, GetNumExtTextures(),  m_ExternalTextureOffset); }
     const WGSLShaderResourceAttribs& GetResource  (Uint32 n) const noexcept { return GetResAttribs(n, GetTotalResources(),  0                      ); }
 
-    const WGSLSpecializationConstantAttribs& GetSpecConstant(Uint32 n) const noexcept;
-
     // clang-format on
+
+    const WGSLSpecializationConstantAttribs& GetSpecConstant(Uint32 n) const noexcept
+    {
+        VERIFY(n < m_NumSpecConstants, "Specialization constant index (", n, ") is out of range. Total spec constant count: ", m_NumSpecConstants);
+        const WGSLShaderResourceAttribs* ResourceMemoryEnd = reinterpret_cast<const WGSLShaderResourceAttribs*>(m_MemoryBuffer.get()) + GetTotalResources();
+        return reinterpret_cast<const WGSLSpecializationConstantAttribs*>(ResourceMemoryEnd)[n];
+    }
 
     const ShaderCodeBufferDesc* GetUniformBufferDesc(Uint32 Index) const
     {
@@ -367,9 +372,12 @@ private:
     WGSLShaderResourceAttribs& GetExtTexture(Uint32 n) noexcept { return GetResAttribs(n, GetNumExtTextures(),  m_ExternalTextureOffset); }
     WGSLShaderResourceAttribs& GetResource  (Uint32 n) noexcept { return GetResAttribs(n, GetTotalResources(),  0                      ); }
 
-    WGSLSpecializationConstantAttribs& GetSpecConstant(Uint32 n) noexcept;
-
     // clang-format on
+
+    WGSLSpecializationConstantAttribs& GetSpecConstant(Uint32 n) noexcept
+    {
+        return const_cast<WGSLSpecializationConstantAttribs&>(const_cast<const WGSLShaderResources*>(this)->GetSpecConstant(n));
+    }
 
 private:
     // Memory buffer that holds all resources as continuous chunk of memory:
